@@ -1,0 +1,258 @@
+---
+title: "Distribución Hipergeométrica"
+lang: es
+---
+
+```{=html}
+<style>
+main.content {
+text-align: justify}
+</style>
+```
+
+
+Desarrollar como en la demás distribuciones, incluyendo la función de probabilidad, gráficas considerando el cambio en los parámetros de la distribución. Características de la distribución (media y varianza). Un ejemplo con valores simulados y la verificación del teorema central del límite. Tomar como referencia principal el libro Introducción a la Probabilidad de Luis Rincón, páginas 243-247.
+
+
+```{r}
+#| label: setup
+#| include: false
+library(ggplot2)
+library(dplyr)
+set.seed(2026)
+```
+
+## Definición
+
+Considera una población de $N$ elementos, de los cuales $K$ son de un tipo (éxitos) y $N-K$ son del otro tipo (fracasos). Se extrae una muestra de tamaño $n$ **sin reemplazo**. La variable aleatoria $X$ que cuenta el número de éxitos en la muestra tiene distribución hipergeométrica:
+
+$$X \sim \text{Hipergeométrica}(N, K, n)$$
+
+La diferencia con la binomial es que aquí las extracciones **no son independientes**, porque no hay reemplazo.
+
+## Función de probabilidad
+
+$$P(X = x) = \frac{\binom{K}{x}\binom{N-K}{n-x}}{\binom{N}{n}}, \qquad x = \max(0,\, n-(N-K)), \ldots, \min(n, K)$$
+
+El numerador cuenta las formas de elegir $x$ éxitos de los $K$ y $n-x$ fracasos de los $N-K$. El denominador cuenta todas las muestras posibles de tamaño $n$.
+
+En R se usan las funciones `dhyper`, `phyper`, `qhyper` y `rhyper`. Su parametrización es `dhyper(x, m, n, k)`, donde:
+
+- `m` = número de éxitos en la población ($K$)
+- `n` = número de fracasos en la población ($N-K$)
+- `k` = tamaño de la muestra (en nuestra notación, $n$)
+
+Ejemplo: una urna con 20 bolas rojas y 30 azules, de la que se extraen 10 sin reemplazo.
+
+```{r}
+N <- 50; K <- 20; n <- 10
+
+# P(X = 4)
+dhyper(4, m = K, n = N - K, k = n)
+
+# Verificación con la fórmula
+choose(K, 4) * choose(N - K, n - 4) / choose(N, n)
+
+# P(X <= 4)
+phyper(4, m = K, n = N - K, k = n)
+```
+
+## Gráficas al cambiar los parámetros
+
+### Variando $K$ (con $N$ y $n$ fijos)
+
+```{r}
+N <- 50; n <- 10
+df_K <- expand.grid(K = c(5, 15, 25, 40), x = 0:n) |>
+  mutate(prob = dhyper(x, m = K, n = N - K, k = n),
+         K = paste("K =", K))
+
+ggplot(df_K, aes(x = x, y = prob)) +
+  geom_col(fill = "steelblue") +
+  facet_wrap(~K) +
+  labs(title = "Hipergeométrica con N = 50, n = 10",
+       x = "x", y = "P(X = x)") +
+  theme_minimal()
+```
+
+Al aumentar $K$, la distribución se desplaza hacia la derecha, porque hay más éxitos disponibles en la población.
+
+### Variando $n$ (con $N$ y $K$ fijos)
+
+```{r}
+N <- 50; K <- 20
+df_n <- expand.grid(n = c(5, 10, 20, 30), x = 0:20) |>
+  mutate(prob = dhyper(x, m = K, n = N - K, k = n),
+         n = paste("n =", n))
+
+ggplot(df_n, aes(x = x, y = prob)) +
+  geom_col(fill = "tomato") +
+  facet_wrap(~n) +
+  labs(title = "Hipergeométrica con N = 50, K = 20",
+       x = "x", y = "P(X = x)") +
+  theme_minimal()
+```
+
+Al aumentar $n$, la distribución se desplaza a la derecha y su dispersión cambia, porque se observa una fracción mayor de la población.
+
+### Variando $N$ (con $K/N$ y $n$ fijos)
+
+```{r}
+n <- 10
+df_N <- expand.grid(N = c(20, 50, 200, 1000), x = 0:n) |>
+  mutate(K = 0.4 * N,
+         prob = dhyper(x, m = K, n = N - K, k = n),
+         N = paste("N =", N))
+
+ggplot(df_N, aes(x = x, y = prob)) +
+  geom_col(fill = "darkgreen") +
+  facet_wrap(~N) +
+  labs(title = "Hipergeométrica con K/N = 0.4 y n = 10",
+       x = "x", y = "P(X = x)") +
+  theme_minimal()
+```
+
+Cuando $N$ crece manteniendo $K/N$ constante, la hipergeométrica se parece cada vez más a una $\text{Binomial}(n, K/N)$, pues quitar elementos de una población enorme apenas altera las proporciones.
+
+```{r}
+# Comparación con la binomial
+N <- 1000; K <- 400; n <- 10
+x <- 0:n
+data.frame(
+  x = x,
+  hipergeometrica = dhyper(x, K, N - K, n),
+  binomial = dbinom(x, n, K / N)
+) |> round(5)
+```
+
+## Características de la distribución
+
+**Media**
+
+$$E(X) = n\,\frac{K}{N}$$
+
+**Varianza**
+
+$$\text{Var}(X) = n\,\frac{K}{N}\left(1-\frac{K}{N}\right)\frac{N-n}{N-1}$$
+
+El factor $\frac{N-n}{N-1}$ se llama **factor de corrección por población finita**. Es lo que distingue la varianza de la hipergeométrica de la de una binomial con $p = K/N$.
+
+```{r}
+N <- 50; K <- 20; n <- 10
+p <- K / N
+
+media_teo <- n * p
+var_teo   <- n * p * (1 - p) * (N - n) / (N - 1)
+
+c(media = media_teo, varianza = var_teo)
+```
+
+## Ejemplo con valores simulados
+
+Se simulan 10,000 extracciones de una hipergeométrica con $N = 50$, $K = 20$ y $n = 10$.
+
+```{r}
+N <- 50; K <- 20; n <- 10
+sim <- rhyper(10000, m = K, n = N - K, k = n)
+
+# Media y varianza: simuladas vs teóricas
+data.frame(
+  medida = c("Media", "Varianza"),
+  simulada = c(mean(sim), var(sim)),
+  teorica = c(n * K / N, n * (K / N) * (1 - K / N) * (N - n) / (N - 1))
+)
+```
+
+```{r}
+# Frecuencias relativas vs función de probabilidad
+tabla <- data.frame(x = 0:n) |>
+  mutate(teorica = dhyper(x, K, N - K, n),
+         simulada = sapply(x, function(i) mean(sim == i)))
+
+ggplot(tabla, aes(x = x)) +
+  geom_col(aes(y = simulada), fill = "steelblue", alpha = 0.6) +
+  geom_point(aes(y = teorica), color = "red", size = 3) +
+  geom_line(aes(y = teorica), color = "red") +
+  labs(title = "Simulación (barras) vs. probabilidad teórica (rojo)",
+       x = "x", y = "Probabilidad") +
+  theme_minimal()
+```
+
+Las frecuencias simuladas se ajustan a las probabilidades teóricas, lo que valida la simulación.
+
+## Teorema central del límite
+
+Sean $X_1, X_2, \ldots, X_m$ variables aleatorias independientes, cada una con distribución $\text{Hipergeométrica}(N, K, n)$, con media $\mu$ y varianza $\sigma^2$. El teorema central del límite establece que, para $m$ grande, la media muestral $\bar{X}$ se aproxima a una normal:
+
+$$\bar{X} \approx N\!\left(\mu,\ \frac{\sigma^2}{m}\right)$$
+
+Equivalentemente, $\dfrac{\bar{X}-\mu}{\sigma/\sqrt{m}} \to N(0,1)$.
+
+Para verificarlo, se calculan 5,000 medias muestrales con distintos valores de $m$ y se comparan con la densidad normal teórica.
+
+```{r}
+N <- 50; K <- 20; n <- 10
+mu     <- n * K / N
+sigma2 <- n * (K / N) * (1 - K / N) * (N - n) / (N - 1)
+
+R <- 5000
+ms <- c(1, 5, 30, 100)
+
+medias <- do.call(rbind, lapply(ms, function(m) {
+  data.frame(
+    m = paste("m =", m),
+    xbar = replicate(R, mean(rhyper(m, K, N - K, n))),
+    mu = mu,
+    sd = sqrt(sigma2 / m)
+  )
+}))
+medias$m <- factor(medias$m, levels = paste("m =", ms))
+
+curvas <- do.call(rbind, lapply(ms, function(m) {
+  x <- seq(mu - 4 * sqrt(sigma2 / m), mu + 4 * sqrt(sigma2 / m), length.out = 300)
+  data.frame(m = paste("m =", m), x = x,
+             dens = dnorm(x, mu, sqrt(sigma2 / m)))
+}))
+curvas$m <- factor(curvas$m, levels = paste("m =", ms))
+
+ggplot(medias, aes(x = xbar)) +
+  geom_histogram(aes(y = after_stat(density)), bins = 30,
+                 fill = "steelblue", alpha = 0.6, color = "white") +
+  geom_line(data = curvas, aes(x = x, y = dens), color = "red", linewidth = 1) +
+  facet_wrap(~m, scales = "free") +
+  labs(title = "Distribución de la media muestral de variables hipergeométricas",
+       x = "Media muestral", y = "Densidad") +
+  theme_minimal()
+```
+
+Con $m = 1$ se ve la forma discreta original. A medida que $m$ aumenta, el histograma se ajusta cada vez mejor a la curva normal (en rojo), con la media $\mu$ y la desviación estándar $\sigma/\sqrt{m}$ que predice el teorema.
+
+### Gráfica cuantil-cuantil
+
+```{r}
+m <- 100
+xbar <- medias$xbar[medias$m == "m = 100"]
+qqnorm(xbar, main = "Gráfico Q-Q de las medias muestrales (m = 100)")
+qqline(xbar, col = "red", lwd = 2)
+```
+
+Los puntos siguen la recta, lo que confirma la normalidad aproximada de la media muestral.
+
+```{r}
+# Media y desviación estándar de las medias muestrales: simuladas vs. teóricas
+medias |>
+  group_by(m) |>
+  summarise(media_sim = mean(xbar), media_teo = first(mu),
+            sd_sim = sd(xbar), sd_teo = first(sd))
+```
+
+## Conclusiones
+
+- La distribución hipergeométrica modela el número de éxitos en una muestra **sin reemplazo** de una población finita.
+- Su media coincide con la de la binomial, pero su varianza es menor por el factor de corrección $\frac{N-n}{N-1}$.
+- Cuando $N$ es grande respecto a $n$, se aproxima a la binomial.
+- La simulación reproduce los valores teóricos y se verifica el teorema central del límite: la media de variables hipergeométricas independientes tiende a una normal.
+
+## Referencia
+
+Rincón, L. (2012). *Introducción a la probabilidad*. Facultad de Ciencias, UNAM. Páginas 243-247.
