@@ -1,0 +1,299 @@
+---
+title: "Distribución Weibull"
+lang: es
+---
+
+```{=html}
+<style>
+main.content {
+text-align: justify}
+</style>
+```
+
+```{r}
+#| label: setup
+#| echo: false
+#| message: false
+#| warning: false
+
+library(ggplot2)
+library(dplyr)
+library(gridExtra)
+library(knitr)
+library(kableExtra)
+library(RColorBrewer)
+library(plotly)
+library(scales)
+library(viridis)
+
+```
+
+Desarrollar como en la demás distribuciones, incluyendo la función de probabilidad y la función de distribución, gráficas considerando el cambio en los parámetros de la distribución. Características de la distribución (media, varianza, moda, cv). Un ejemplo con valores simulados y la verificación del teorema central del límite. Tomar como referencia principal el libro Introducción a la Probabilidad de Luis Rincón, páginas 278-281.
+
+```
+
+## Definición
+
+La distribución Weibull es muy utilizada para modelar **tiempos de vida y de falla** (de componentes, pacientes, etc.), porque su tasa de falla puede ser creciente, constante o decreciente según un parámetro de forma. Una variable aleatoria $X$ tiene distribución Weibull con parámetro de forma $k > 0$ y parámetro de escala $\lambda > 0$, y se escribe
+
+$$X \sim \text{Weibull}(k, \lambda).$$
+
+Esta es la parametrización que usa R (`shape = k`, `scale = λ`). Otros textos, incluido el de Rincón, pueden usar otras letras o parametrizar con $\lambda$ como tasa; si es tu caso, solo hay que reescribir las fórmulas con la equivalencia correspondiente.
+
+## Función de densidad y función de distribución
+
+**Función de densidad:**
+
+$$f(x) = \frac{k}{\lambda}\left(\frac{x}{\lambda}\right)^{k-1} e^{-(x/\lambda)^k}, \qquad x > 0.$$
+
+**Función de distribución:**
+
+$$F(x) = P(X \le x) = 1 - e^{-(x/\lambda)^k}, \qquad x > 0.$$
+
+La función de distribución tiene forma cerrada, lo que permite calcular probabilidades directamente y simular por el método de la transformada inversa: si $U \sim U(0,1)$, entonces $X = \lambda(-\ln(1-U))^{1/k}$ tiene distribución Weibull.
+
+**Casos particulares:**
+
+- Si $k = 1$, se obtiene la exponencial con media $\lambda$.
+- Si $k = 2$, se obtiene la distribución de Rayleigh.
+
+En R se usan `dweibull`, `pweibull`, `qweibull` y `rweibull`, con los argumentos `shape` y `scale`.
+
+```{r}
+#| label: weibull-ejemplo-funciones
+k <- 2; lambda <- 3
+
+# Densidad en x = 2: fórmula vs. dweibull
+(k / lambda) * (2 / lambda)^(k - 1) * exp(-(2 / lambda)^k)
+dweibull(2, shape = k, scale = lambda)
+
+# Distribución en x = 2: fórmula vs. pweibull
+1 - exp(-(2 / lambda)^k)
+pweibull(2, shape = k, scale = lambda)
+```
+
+## Gráficas al cambiar los parámetros
+
+### Variando el parámetro de forma $k$ (con $\lambda = 1$)
+
+```{r}
+#| label: weibull-graf-forma
+x <- seq(0.001, 3, length.out = 400)
+ks <- c(0.5, 1, 1.5, 3, 5)
+
+df_k <- expand.grid(x = x, k = ks) |>
+  mutate(densidad = dweibull(x, shape = k, scale = 1),
+         acumulada = pweibull(x, shape = k, scale = 1),
+         k = factor(paste("k =", k), levels = paste("k =", ks)))
+
+g1 <- ggplot(df_k, aes(x, densidad, color = k)) +
+  geom_line(linewidth = 1) +
+  coord_cartesian(ylim = c(0, 2.5)) +
+  scale_color_viridis_d() +
+  labs(title = "Densidad (λ = 1)", x = "x", y = "f(x)", color = NULL) +
+  theme_minimal()
+
+g2 <- ggplot(df_k, aes(x, acumulada, color = k)) +
+  geom_line(linewidth = 1) +
+  scale_color_viridis_d() +
+  labs(title = "Función de distribución (λ = 1)", x = "x", y = "F(x)", color = NULL) +
+  theme_minimal()
+
+grid.arrange(g1, g2, ncol = 2)
+```
+
+El parámetro $k$ determina la **forma**. Con $k < 1$ la densidad es decreciente y tiende a infinito en 0. Con $k = 1$ es la exponencial. Con $k > 1$ aparece una moda positiva y la densidad se vuelve unimodal. Cuando $k$ crece, la distribución se concentra alrededor de $\lambda$ y se hace más simétrica.
+
+### Variando el parámetro de escala $\lambda$ (con $k = 2$)
+
+```{r}
+#| label: weibull-graf-escala
+x <- seq(0.001, 12, length.out = 400)
+lambdas <- c(1, 2, 4, 6)
+
+df_l <- expand.grid(x = x, lambda = lambdas) |>
+  mutate(densidad = dweibull(x, shape = 2, scale = lambda),
+         acumulada = pweibull(x, shape = 2, scale = lambda),
+         lambda = factor(paste("λ =", lambda), levels = paste("λ =", lambdas)))
+
+g3 <- ggplot(df_l, aes(x, densidad, color = lambda)) +
+  geom_line(linewidth = 1) +
+  scale_color_viridis_d(option = "plasma", end = 0.9) +
+  labs(title = "Densidad (k = 2)", x = "x", y = "f(x)", color = NULL) +
+  theme_minimal()
+
+g4 <- ggplot(df_l, aes(x, acumulada, color = lambda)) +
+  geom_line(linewidth = 1) +
+  scale_color_viridis_d(option = "plasma", end = 0.9) +
+  labs(title = "Función de distribución (k = 2)", x = "x", y = "F(x)", color = NULL) +
+  theme_minimal()
+
+grid.arrange(g3, g4, ncol = 2)
+```
+
+El parámetro $\lambda$ **estira o comprime** la distribución sobre el eje $x$ sin cambiar su forma. Al aumentar $\lambda$ la densidad se aplana y se desplaza a la derecha. Además, $F(\lambda) = 1 - e^{-1} \approx 0.632$ para cualquier valor de $k$, es decir, $\lambda$ es el percentil 63.2 de la distribución.
+
+## Características de la distribución
+
+**Media**
+
+$$E(X) = \lambda\,\Gamma\!\left(1 + \frac{1}{k}\right)$$
+
+**Varianza**
+
+$$\text{Var}(X) = \lambda^2\left[\Gamma\!\left(1 + \frac{2}{k}\right) - \Gamma^2\!\left(1 + \frac{1}{k}\right)\right]$$
+
+**Moda**
+
+$$\text{Moda} = \begin{cases} \lambda\left(\dfrac{k-1}{k}\right)^{1/k} & \text{si } k > 1, \\[2mm] 0 & \text{si } k \le 1. \end{cases}$$
+
+**Coeficiente de variación**
+
+$$CV = \frac{\sqrt{\text{Var}(X)}}{E(X)} = \sqrt{\frac{\Gamma(1 + 2/k)}{\Gamma^2(1 + 1/k)} - 1}$$
+
+El coeficiente de variación **depende solo de $k$** y no de $\lambda$, porque $\lambda$ es un parámetro de escala. Otra característica útil es la mediana, $\lambda(\ln 2)^{1/k}$.
+
+```{r}
+#| label: weibull-caracteristicas
+caract_weibull <- function(k, lambda) {
+  media <- lambda * gamma(1 + 1 / k)
+  varianza <- lambda^2 * (gamma(1 + 2 / k) - gamma(1 + 1 / k)^2)
+  moda <- ifelse(k > 1, lambda * ((k - 1) / k)^(1 / k), 0)
+  cv <- sqrt(varianza) / media
+  mediana <- lambda * log(2)^(1 / k)
+  data.frame(k = k, lambda = lambda, media = media, varianza = varianza,
+             moda = moda, mediana = mediana, cv = cv)
+}
+
+tabla <- do.call(rbind, lapply(c(0.5, 1, 2, 3, 5), caract_weibull, lambda = 2))
+
+kable(tabla, digits = 4, align = "c",
+      caption = "Características de la Weibull(k, λ = 2)") |>
+  kable_styling(full_width = FALSE)
+```
+
+Al aumentar $k$, el coeficiente de variación disminuye: la distribución se vuelve menos dispersa respecto a su media y la moda se acerca a la media.
+
+## Ejemplo con valores simulados
+
+Se simulan 10,000 observaciones de una $\text{Weibull}(k = 2, \lambda = 3)$.
+
+```{r}
+#| label: weibull-simulacion
+set.seed(2026)
+k <- 2; lambda <- 3
+n <- 10000
+
+sim <- rweibull(n, shape = k, scale = lambda)
+
+teo <- caract_weibull(k, lambda)
+
+data.frame(
+  medida = c("Media", "Varianza", "Mediana", "CV"),
+  simulada = c(mean(sim), var(sim), median(sim), sd(sim) / mean(sim)),
+  teorica = c(teo$media, teo$varianza, teo$mediana, teo$cv)
+) |>
+  kable(digits = 4, align = "c") |>
+  kable_styling(full_width = FALSE)
+```
+
+```{r}
+#| label: weibull-graf-simulacion
+p1 <- ggplot(data.frame(x = sim), aes(x)) +
+  geom_histogram(aes(y = after_stat(density)), bins = 40,
+                 fill = "steelblue", color = "white", alpha = 0.7) +
+  stat_function(fun = dweibull, args = list(shape = k, scale = lambda),
+                color = "red", linewidth = 1) +
+  geom_vline(xintercept = teo$moda, linetype = "dashed") +
+  labs(title = "Histograma vs. densidad teórica",
+       subtitle = "Línea punteada: moda teórica",
+       x = "x", y = "Densidad") +
+  theme_minimal()
+
+p2 <- ggplot(data.frame(x = sim), aes(x)) +
+  stat_ecdf(color = "steelblue", linewidth = 1) +
+  stat_function(fun = pweibull, args = list(shape = k, scale = lambda),
+                color = "red", linewidth = 1, linetype = "dashed") +
+  labs(title = "Distribución empírica vs. teórica",
+       x = "x", y = "F(x)") +
+  theme_minimal()
+
+grid.arrange(p1, p2, ncol = 2)
+```
+
+Los estadísticos simulados coinciden con los teóricos, y tanto el histograma como la función de distribución empírica se ajustan a las curvas teóricas, por lo que la simulación es válida.
+
+## Teorema central del límite
+
+Sean $X_1, \ldots, X_m$ variables aleatorias independientes con distribución $\text{Weibull}(k, \lambda)$, con media $\mu$ y varianza $\sigma^2$. Por el teorema central del límite, para $m$ grande,
+
+$$\bar{X} \approx N\!\left(\mu,\ \frac{\sigma^2}{m}\right).$$
+
+Se verifica con $k = 0.8$, un caso con asimetría fuerte, para que el efecto sea más claro. Se generan 5,000 medias muestrales para distintos valores de $m$.
+
+```{r}
+#| label: weibull-tcl
+set.seed(2026)
+k <- 0.8; lambda <- 2
+mu <- lambda * gamma(1 + 1 / k)
+sigma2 <- lambda^2 * (gamma(1 + 2 / k) - gamma(1 + 1 / k)^2)
+
+R <- 5000
+ms <- c(1, 5, 30, 100)
+niveles <- paste("m =", ms)
+
+medias <- do.call(rbind, lapply(ms, function(m) {
+  data.frame(m = factor(paste("m =", m), levels = niveles),
+             xbar = replicate(R, mean(rweibull(m, shape = k, scale = lambda))))
+}))
+
+curvas <- do.call(rbind, lapply(ms, function(m) {
+  sd_m <- sqrt(sigma2 / m)
+  x <- seq(max(mu - 4 * sd_m, 0), mu + 4 * sd_m, length.out = 300)
+  data.frame(m = factor(paste("m =", m), levels = niveles),
+             x = x, dens = dnorm(x, mu, sd_m))
+}))
+
+ggplot(medias, aes(x = xbar)) +
+  geom_histogram(aes(y = after_stat(density)), bins = 30,
+                 fill = "steelblue", color = "white", alpha = 0.7) +
+  geom_line(data = curvas, aes(x = x, y = dens), color = "red", linewidth = 1) +
+  facet_wrap(~m, scales = "free") +
+  labs(title = "Distribución de la media muestral de variables Weibull(0.8, 2)",
+       subtitle = "Curva roja: normal teórica N(μ, σ²/m)",
+       x = "Media muestral", y = "Densidad") +
+  theme_minimal()
+```
+
+Con $m = 1$ se observa la forma original de la Weibull, muy asimétrica a la derecha. A medida que $m$ aumenta, el histograma se vuelve simétrico y se ajusta a la curva normal.
+
+### Gráfica cuantil-cuantil y comparación numérica
+
+```{r}
+#| label: weibull-tcl-qq
+xbar100 <- medias$xbar[medias$m == "m = 100"]
+qqnorm(xbar100, main = "Gráfico Q-Q de las medias muestrales (m = 100)")
+qqline(xbar100, col = "red", lwd = 2)
+
+medias |>
+  group_by(m) |>
+  summarise(media_sim = mean(xbar), media_teo = mu,
+            sd_sim = sd(xbar), sd_teo = sqrt(sigma2 / as.numeric(sub("m = ", "", first(as.character(m))))),
+            .groups = "drop") |>
+  kable(digits = 4, align = "c") |>
+  kable_styling(full_width = FALSE)
+```
+
+La media de las medias muestrales coincide con $\mu$ y su desviación estándar disminuye como $\sigma/\sqrt{m}$. En el Q-Q los puntos siguen la recta para $m = 100$, lo que confirma la normalidad aproximada y verifica el teorema central del límite.
+
+## Conclusiones
+
+- La Weibull es una familia flexible para tiempos de vida: el parámetro $k$ controla la forma y $\lambda$ la escala.
+- Contiene a la exponencial como caso particular ($k = 1$).
+- Su función de distribución tiene forma cerrada, $F(x) = 1 - e^{-(x/\lambda)^k}$.
+- El coeficiente de variación depende solo de $k$.
+- La simulación reproduce los valores teóricos, y la media de variables Weibull independientes tiende a una normal, como establece el teorema central del límite.
+
+## Referencia
+
+Rincón, L. (2012). *Introducción a la probabilidad*. Facultad de Ciencias, UNAM. Páginas 278-281.
